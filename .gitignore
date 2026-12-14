@@ -1,0 +1,82 @@
+*.Rproj
+*.Rproj.user/
+# History files
+.Rhistory
+.Rapp.history
+# User-specific files
+.Ruserdata
+*.history
+.DS_Store
+
+# RStudio files
+.Rproj.user/
+
+# OAuth2 token, see https://github.com/hadley/httr/releases/tag/v0.3
+.httr-oauth
+
+# R Environment Variables
+.Renviron
+
+## Core latex/pdflatex auxiliary files:
+*.aux
+*.log
+*.out
+
+## Bibliography auxiliary files (bibtex/biblatex/biber):
+*.bbl
+*.bcf
+*.blg
+*-blx.aux
+*-blx.bib
+*.brf
+*.run.xml
+
+#*.[1-9]
+
+# genetic data/simulations
+*~
+*.bed
+*.bim
+*.fam
+*.grm.*
+pops-annot.txt
+
+# ignore everything under replicate folders (big raw data files, including all p-value lists)
+rep-*/
+# there's also softlinks from unstructured to pi0-1.0 cases in the structured simulations, those keep showing up though I don't want them to...
+pi0-1.0
+simulations/unstructured-n1000-m500000/
+# some files generated but not being used in paper
+simulations/admix-n1000-m500000-k3-f*-s0.5-g1/pi0est.pdf
+simulations/admix-n1000-m500000-k3-f*-s0.5-g1/eval-*.pdf
+# this one in particular is redundant with a better main fig
+simulations/admix-n1000-m500000-k3-f0.1-s0.5-g1/eval.pdf
+# raw data
+simulations/admix-n*-m500000-k3-f0.*-s0.5-g1/pi0-*/eval.txt.gz
+simulations/admix-n*-m500000-k3-f0.*-s0.5-g1/pi0-*/pi0est.txt.gz
+
+# real datasets
+analysis/HGDP/data
+analysis/TGP/data
+analysis/HO/data
+
+# some recent intermediate files
+analysis/TGP/outputs/LF-k*.Rdata
+analysis/TGP/outputs/sHWE.pdf
+# p-value histograms, qq plots and srmsdp values
+analysis/*/figures/p-hist.pdf
+analysis/*/figures/subpopulation_maf01_sHWE/*_sHWE_*.pdf
+analysis/*/figures/subpopulation_maf01_sHWE/*_qq_srmsd_*.pdf
+analysis/*/figures/subpopulation_autok/*_ncpval_subpops.pdf
+# random isolated cases
+analysis/TGP/figures/TGP_pvalue_manhattan.pdf
+analysis/HO/sHWE_srmsd_k15-45_HO.png
+# kinship matrices
+analysis/*/figures/kinship.pdf
+analysis/*/figures/subpopulation_maf01_sHWE/kinship/
+# huge raw data
+analysis/*/outputs/*.Rdata
+analysis/*/outputs/subpopulation_autok/*.Rdata
+analysis/*/outputs/subpopulation_maf01_sHWE/*.Rdata
+# a minor test not in paper
+simulations/nc-chisq/

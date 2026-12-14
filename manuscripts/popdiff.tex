@@ -1,0 +1,927 @@
+\documentclass[11pt]{article}
+\renewcommand{\baselinestretch}{1.2}
+\usepackage{fullpage}
+\usepackage{amsmath,amsfonts,amssymb}
+\usepackage{graphicx}
+%\usepackage{natbib}
+\usepackage{color} 
+\usepackage{hyperref}
+\usepackage[capitalize]{cleveref}
+\usepackage{caption}
+\usepackage{subcaption}
+
+% import shared Fst symbols
+\usepackage[noT]{kinshipsymbols}
+
+% options for pretty tables from CSV files
+\usepackage{booktabs,csvsimple,siunitx}
+% for commas in big numbers (i.e. "3,000,000")
+\sisetup{group-separator={,}}
+
+% next three for UTF8 to work (for non-ASCII names to work without awkward codes)
+\usepackage[T1]{fontenc}
+\usepackage{textcomp}
+\usepackage[utf8]{inputenc}
+
+% import biblatex with prefered settings
+\input{headerBiblatexHarvard.tex}
+\bibliography{popdiff}
+
+% cool automatic supplemental figures/tables!
+% http://bytesizebio.net/2013/03/11/adding-supplementary-tables-and-figures-in-latex/
+% with some additions
+\newcommand{\beginsupplement}{%
+  \setcounter{table}{0}
+  \renewcommand{\thetable}{S\arabic{table}}%
+  \setcounter{figure}{0}
+  \renewcommand{\thefigure}{S\arabic{figure}}%
+  \setcounter{section}{0}
+  \renewcommand{\thesection}{S\arabic{section}}%
+  \setcounter{equation}{0}
+  \renewcommand{\theequation}{S\arabic{equation}}%
+  \setcounter{page}{1}
+  \renewcommand{\thepage}{S\arabic{page}}%
+}
+
+\title{Statistical tests of arbitrary genetic structure at individual loci}
+\author{Neo Christopher Chung$^{1,2}$, John D. Storey$^3$, Alejandro Ochoa$^{4,5,*}$}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent
+$^1$ Institute of Informatics, University of Warsaw, Warsaw 02-097, Poland \\
+$^2$ Samsung AI Center, Warsaw 00-844, Poland\\
+$^3$ Lewis-Sigler Institute for Integrative Genomics, Princeton University, Princeton, NJ 08544, USA \\
+$^4$ Department of Biostatistics and Bioinformatics, Duke University, Durham, NC 27705, USA \\
+$^5$ Duke Center for Statistical Genetics and Genomics, Duke University, Durham, NC 27705, USA \\
+$^*$ Corresponding author: \texttt{alejandro.ochoa@duke.edu}
+%$*$ Corresponding authors: \texttt{alejandro.ochoa@duke.edu} and \texttt{jstorey@princeton.edu}
+
+% what is the target journal / limit?
+% AJHG: 250 words
+% Nat Genet Technical Report: 150 words!!!
+% current 148 words
+\begin{abstract}
+  Current tests for the occurrence of global structure at individual loci require known, discrete subpopulations, while continuous alternatives such as principal components regression overfit, yielding miscalibrated p-values.
+  To address these problems, we combine Logistic Factor Analysis with the Jackstraw approach, resulting in a calibrated and high powered test for broad forms of population structure occurring at individual loci.
+  Using simulations, we evaluated methods based on p-value calibration, binary classification, and estimation of the proportion of unstructured loci $\pi_0$.
+  Our method has high power for $n=1000$ individuals and fixation index $\Fst=0.1$, while under low power, $\pi_0$ estimates have an upward bias predicted by $n\Fst$.
+  In three world-wide human datasets, practically the whole genome is structured ($\pi_0\approx 0$), while higher $\pi_0$ in subpopulations are consistent with the predicted bias.
+  Our accurate tests find structure in practically all human loci, which has important implications for the analysis of modern genetic datasets.
+\end{abstract}
+
+\section{Introduction}
+
+% overall motivation
+Analysis of structured genotype data requires special methodology compared to unstructured data, the latter of which consists of independent alleles within and across individuals in Hardy-Weinberg equilibrium (HWE).
+Therefore, two important problems are testing single variants for structure, and estimating the proportion of the genome that is structured.
+Classic statistical tests of structure require grouping individuals into known, disjoint subpopulations \citep{raymond_exact_1995}.
+However, in new datasets the most relevant subpopulation groupings are often unknown.
+Furthermore, population structure in humans and other organisms is continuous, due to the effects of isolation by distance, migration, and admixture \citep{li_worldwide_2008, novembre_genes_2008, wojcik_genetic_2019, bergstrom_insights_2020, yao_limitations_2023}, so modeling this structure using discrete subpopulations may be inappropriate and result in loss of power.
+Admixture proportions and principal components analysis (PCA) currently dominate models of population structure, since they estimate structure using continuous latent variables \citep{pritchard_inference_2000, patterson_population_2006, price_principal_2006, novembre_genes_2008, alexander_fast_2009}.
+However, to assess significance, standard methods treat these latent variables as fixed parameters, even though admixture proportions and principal components (PCs) are random variables fit to the same data, and as we demonstrate in this work, their direct use results in increased type I error.
+
+% double dipping, jackstraw
+Double fitting (also called double dipping and circular analysis) occurs when parameters fit to the data are then used to test a hypothesis on the same data treating these parameters as known, which is a problem across biomedical research \citep{button_double-dipping_2019, neufeld_inference_2024}.
+We introduced the Jackstraw approach to handle double fitting in regression tests for high dimensional data with systematic latent variation and calculate calibrated p-values that control type I error correctly \citep{chung_statistical_2015}.
+In population genetics parlance, Jackstraw samples test statistics from unstructured data that randomly replaces small proportions of the original data, in order to preserve its global structure, which enables the calculation of calibrated p-values.
+We pair Jackstraw with both PCA regression and logistic factor analysis (LFA), a logistic version of PCA better suited for binomial data such as genotypes \citep{hao_probabilistic_2016}.
+Here we show for the first time that these combined approaches test correctly whether a variant is structured when the underlying population structure model is unknown.
+
+% this work
+In this work, we develop calibrated and powerful methods to test if a locus is structured, which are applicable when the overall structure of the population (across the genome) is unknown.
+These population structure models assign individuals their own allele frequencies, which are estimated by projecting individuals to a low-dimensional latent space \citep{hao_probabilistic_2016}.
+Using admixture simulations, we find that the Jackstraw-based methods are well calibrated and have high power to detect structured loci, and that power depends on two parameters: sample size and the degree of structure as quantified by $\Fst$.
+We also estimate the proportion of unstructured loci in the genome, which is very accurate at large sample sizes and $\Fst$, but overestimates otherwise.
+We then apply our approaches to three real human datasets: Human Origins \citep{patterson_ancient_2012, lazaridis_ancient_2014, lazaridis_genomic_2016, skoglund_genomic_2016}, the Human Genome Diversity Panel (HGDP) \citep{cann_human_2002, rosenberg_genetic_2002, bergstrom_insights_2020}, and the 1000 Genomes Project (TGP) \citep{the_1000_genomes_project_consortium_map_2010, 1000_genomes_project_consortium_integrated_2012, the_1000_genomes_project_consortium_global_2015, fairley_international_2020}.
+We find that practically the entire human genome is structured in the world-wide population, and present evidence that this is also true in continental subpopulations.
+Thus, modeling population structure in human datasets is critically necessary.
+
+\section{Results}
+
+\subsection{Validation of methods using admixture simulations}\label{simulation}
+
+% overview of simulations, evaluations
+We evaluated several methods that test the hypothesis that a given locus is structured, using simulated genomes where a proportion of loci $\pi_0$ is truly unstructured, the rest drawn from an admixture model with three ancestries.
+We evaluate using the following three metrics.
+First, null p-values should be uniform (\cref{fig:hists-one-rep}A); this is quantified by $\srmsdp$ (signed root mean square deviation from uniform p-values), which is ideally zero ($|\srmsdp| < 0.01$ is considered well calibrated), large positive values are inflated/anti-conservative, and large negative values are deflated/conservative (\cref{fig:hists-one-rep}B).
+Second, powerful p-values should separate structured and unstructured loci, which is quantified by $\aucpr$ and reflects calibrated power (\cref{fig:hists-one-rep}C).
+Third, p-values should yield accurate $\pi_0$ estimates, calculated using the \texttt{qvalue} R package \citep{r-qvalue}, which requires uniform unstructured p-values and zero density near $p=1$ for structured p-values, or in other words, calibration and high power (\cref{fig:hists-one-rep}D).
+However, an inflated method can give good $\pi_0$ estimates at low power, if their resulting biases happen to cancel out, so evaluation of $\pi_0$ estimation must also consider calibration and power separately.
+
+\begin{figure}[bp!]
+  \centering
+  \includegraphics[width=\textwidth]{../simulations/admix-n1000-m500000-k3-f0.1-s0.5-g1/pi0-0.5/rep-1/pval-densities.pdf}
+  \caption{
+    \textbf{Illustration of evaluation metrics.}
+    Results from one simulation replicate with $n=1,000$, $\pi_0 = 0.5$, and $\Fst = 0.1$.
+    \textbf{A.}
+    Four methods (columns) have unstructured (null) or structured (alternative) p-values separated.
+    A method is calibrated if its unstructured p-values are uniform, while it is more powerful for smaller structured p-values.
+    \textbf{B.}
+    $\srmsdp$ measures unstructured p-value uniformity, equal to zero ideally.
+    LFA-Uncorrected is anti-conservative (skewed for smaller p-values in panel A), giving $\srmsdp \gg 0.01$.
+    \textbf{C.}
+    $\aucpr$ measures the separation between structured and unstructured p-values, a proxy for calibrated power.
+    HWE-ChiSq is the least powerful (has higher p-values at structured loci in panel A).
+    Despite LFA-Uncorrected being miscalibrated, it has as high calibrated power as LFA-Jackstraw.
+    \textbf{D.}
+    Accurate $\pi_0$ estimation requires both calibrated p-values and high power.
+    HWE-ChiSq overestimates $\pi_0$ due to its lower power, while LFA-Unstructured underestimates it due to its miscalibration.
+  }
+  \label{fig:hists-one-rep}
+\end{figure}
+
+% overview of methods
+We evaluated a variety of methods that test the null hypothesis of no structure.
+HWE-ChiSq is the best performing of the four classic HWE tests evaluated, and the focus of the main results.
+All other methods are generalized linear models, where genotype is the response variable and population structure is a $d$-dimensional latent space.
+If the latent variables were known, standard F or asymptotic $\chi^2$ tests would give calibrated p-values.
+However, in practice population structure is estimated from the same data tested for structure, a double fitting giving anti-conservative p-values that Jackstraw corrects.
+In \cref{fig:hists-one-rep}, Fixed Labels is an ``oracle'' method grouping individuals using the true population structure, except 10\% of individuals are randomly misassigned groups to model migration.
+PCA-Uncorrected uses PCs as predictors in a linear model, with p-values calculated with an $F$-test.
+LFA-Uncorrected uses logistic factors (LFs) as predictors in a logistic regression, with p-values calculated with a likelihood ratio test.
+Jackstraw is applied to LFA and PCA to calibrate their p-values.
+The main text focuses on LFA since it performs slightly better than PCA.
+The simulated data has a lower dimensionality ($d=3$ ancestries) than the methods ($d=10$), which is common practice in association studies and related analyses.
+
+\subsubsection*{Evaluations under high power}
+
+% overview of big n, big FST results
+First consider the simulation with relatively large numbers of individuals ($n=1,000$) and structure ($\Fst = 0.1$), with varying $\pi_0$ (first column of \cref{fig:eval-main}; results for $\Fst = 0.3$ are in \cref{fig:eval-fst-0.3} and $\Fst = 0.01$ in \cref{fig:eval-fst-0.01}).
+HWE-ChiSq, Fixed Labels, and LFA-Jackstraw are all calibrated ($|\srmsdp| \le 0.01$) across $\pi_0$ values, whereas LFA-Uncorrected is severely inflated ($\srmsdp > 0.01$), as expected since only LFA-Uncorrected double-fits without correcting (top row of \cref{fig:eval-main}).
+In terms of $\aucpr$ (middle row of \cref{fig:eval-main}), HWE-ChiSq performs worst, as expected since it does not model an alternative hypothesis; Fixed Labels has the next worst performance, whereas LFA and LFA-Jackstraw perform best, consistently across true $\pi_0$ values.
+Note that since $\aucpr$ only depends on the relative ranking of p-values, it is robust to p-value miscalibration.
+Therefore, since Jackstraw corrects p-values without reranking, Uncorrected and Jackstraw versions have the same $\aucpr$.
+$\aucpr$ is reduced for all methods as the true $\pi_0$ approaches 1.
+
+\begin{figure}[bp!]
+  \centering
+  \includegraphics[width=\textwidth]{../simulations/eval-big.pdf}
+  \caption{
+    \textbf{Performance of methods in admixture simulation.}
+    Columns are simulations with a different parameter varied, rows are evaluation metrics (median and quartiles over 10 replicates).
+    \textbf{Columns.}
+    Left varies the proportion of unstructured loci $0.1 \le \pi_0 \le 1$ with fixed $\Fst = 0.1$ and number of individuals $n=1,000$.
+    Middle varies $0.01 \le \Fst \le 0.1$ with $\pi_0 = 0.1$ and $n=100$.
+    Right varies $100 \le n \le 1000$ with $\pi_0 = 0.1$ and $\Fst = 0.01$.
+    \textbf{Rows.}
+    $\srmsdp$ measures unstructured locus p-value uniformity: zero is ideal, $|\srmsdp| < 0.01$ is calibrated (gray band), positive is inflated (anti-conservative), negative is deflated (conservative).
+    $\aucpr$ measures classification performance and reflects calibrated power (higher is more power).
+    Estimated $\pi_0$ are compared to their true values (x-axis); ideal estimates fall on the $y=x$ dashed line for right column, horizontal line for the rest.
+  }
+  \label{fig:eval-main}
+\end{figure}
+
+% pi0 estimation eval
+Lastly, we turn to $\pi_0$ estimation.
+HWE-ChiSq consistently overestimates $\pi_0$ regardless of its true value (bottom row of \cref{fig:eval-main}), which agrees with HWE-ChiSq having the lowest calibrated power, which results in non-zero density near $p=1$ for structured p-values (example in \cref{fig:hists-one-rep}A).
+On the other hand, LFA-Uncorrected underestimate $\pi_0$ because it is inflated, which incorrectly reduces the unstructured p-value density near $p=1$.
+Since only LFA-Jackstraw and Fixed Labels are calibrated and have high power, they estimate $\pi_0$ most accurately when $\Fst \ge 0.1$ (\cref{fig:eval-fst-0.3,fig:eval-main}).
+However, all methods have lower power when $\Fst = 0.01$, resulting in overestimated $\pi_0$ by LFA-Jackstraw and Fixed Labels (\cref{fig:eval-fst-0.01}C).
+Overall, LFA-Jackstraw is the calibrated method with the most power, surpassing even the oracle method Fixed Labels, and most accurate $\pi_0$ estimates given sufficient sample sizes and structure.
+
+% minor evals: HWE, PCA
+Let us now consider the additional HWE and PCA methods.
+HWE-ChiSq was the most calibrated HWE method, though all performed poorly in these metrics (\cref{fig:eval-hwe}).
+The PCA methods slightly underperformed their LFA counterparts (\cref{fig:eval-pca}).
+Since these methods are redundant and underperformed under such high power conditions, we did not consider them further.
+
+\subsubsection*{Modeling $\pi_0$ estimation bias under low power}
+
+% need for small n or FST, small pi0 tests
+We next focus on $\pi_0$ estimation when true $\pi_0 = 0.1$ is small, and explore common low-power scenarios with small sample sizes or low structure, where estimation bias is greater.
+Note that the observed upward bias is a characteristic of the $\pi_0$ estimator used, which is conservative, rather than an artifact of any of the structure models considered \citep{storeyDirectApproachFalse2002}.
+First we fix $n = 100$ and vary $\Fst$ between 0.01 and 0.1, then we fix $\Fst = 0.01$ and vary $n$ between 100 and 1,000 (middle and right columns of \cref{fig:eval-main}, respectively).
+We again find that only LFA-Jackstraw and Fixed Labels are consistently calibrated and high powered.
+Lastly, all competitors estimate $\pi_0$ with considerable bias, which is lessened as \Fst or $n$ increases, but LFA-Jackstraw continues to give slightly better estimates than Fixed Labels, while HWE-ChiSq is highly biased.
+
+We noticed that the LFA-Jackstraw null statistic distribution is well approximated by the non-central $\chi^2$ (\cref{fig:nc-chisq}A).
+Calculating p-values using both the original permutation approach and the non-central $\chi^2$ result in practically the same $\aucpr$, $\srmsdp$, and $\pi_0$ estimates across our simulations (\cref{fig:nc-chisq}B).
+This functional form allows calculating high precision p-values when they are smaller than the inverse number of null samples, which we will use in our real data analysis later.
+
+\begin{figure}[bp!]
+  \centering
+  \includegraphics[width=\textwidth]{../simulations/eval-ns-fsts-pi0-fit.pdf}
+  \caption{
+    \textbf{Fitting of $\pi_0$ estimation error in admixture simulation.}
+    These simulations have a fixed $\pi_0 = 0.1$.
+    The $\pi_0$ scaled error is $( \hat{\pi}_0 - \pi_0 )/( 1 - \pi_0 )$.
+    Values averaged over 10 replicates.
+    \textbf{A.}
+    Slices of fixed $n$ values (colors) appear as lines with the same slope when $\Fst$ (x-axis) is in log scale and the $\pi_0$ scaled error is logit-transformed.
+    \textbf{B.}
+    Slices of fixed $\Fst$ values (colors) also appear as lines with the same slope when $n$ (x-axis) is in log scale.
+    \textbf{C.}
+    Comparison of $\pi_0$ scaled error model predictions for power law, linear model, and sigmoidal models unconstrained (fits all $a,b,c$ coefficients in \cref{eq:sigmoid-model}) and constrained versions.
+    All sigmoidal models overlap with $y=x$ line.
+  }
+  \label{fig:eval-ns-fsts-pi0-fit}
+\end{figure}
+
+\begin{table}[bp!]
+  \centering
+  \scriptsize
+  \caption{
+    \textbf{Model fitting of $\pi_0$ estimation error in admixture simulation.}
+  }
+  \label{tab:eval-ns-fsts-pi0-fit}
+  \csvreader[
+  tabular = l|ccc|cc|cc|cc,
+  separator = tab,
+  table head =
+  % header row 1
+  \toprule
+  {Model\textsuperscript{$\ast$}} & \multicolumn{3}{c|}{Model fit\textsuperscript{$\dag$}} & \multicolumn{2}{c|}{$a$} & \multicolumn{2}{c|}{$b$} & \multicolumn{2}{c}{$c$}\\
+  % header row 2
+  & {RSE\textsuperscript{$\ddag$}} & AIC & BIC & Coeff. & P-value & Coeff. & P-value & Coeff. & P-value \\\midrule,
+  late after last line = \\\bottomrule
+  ]{../simulations/eval-ns-fsts-pi0-fit.txt}{}{\csvlinetotablerow}
+  \begin{flushleft}
+    \textsuperscript{$\ast$}All models fit scaled error $(\hat{\pi}_0 - \pi_0)/(1 - \pi_0)$.
+    Sigmoidal models follow \cref{eq:sigmoid-model}, power law fits $a n^{-b} ( \Fst )^{-c}$, and linear model fits $a - b n - c \Fst$.\\
+    \textsuperscript{$\dag$}Lower values are better. Here, replicates are different data points (not averaged).  Likelihoods and p-values calculated assuming errors have an independent Normal distribution.\\
+    \textsuperscript{$\ddag$}Residual standard error.
+  \end{flushleft}
+\end{table}
+
+We further characterize $\pi_0$ estimation bias for LFA-Jackstraw by jointly varying $\Fst$ and $n$.
+Across the grid, p-values are calibrated (mean $|\srmsdp| \ll 0.01$, \cref{fig:eval-ns-fsts}A) and $\aucpr$ exceeds 0.92 (\cref{fig:eval-ns-fsts}B).
+However, $\hat{\pi}_0 \ge \pi_0$ holds on average, and the error grows inversely with each of $\Fst$ and $n$ (\cref{fig:eval-ns-fsts}C).
+Consider the $\pi_0$ scaled error, $( \hat{\pi}_0 - \pi_0 )/( 1 - \pi_0 )$, which is between zero and one since $\hat{\pi}_0 \ge \pi_0$ holds empirically on average, while $\hat{\pi}_0 \le 1$ is imposed.
+We observe a log-logit relationship between scaled error and each of $\Fst$ and $n$ (\cref{fig:eval-ns-fsts-pi0-fit}A-B).
+This led us to the sigmoidal model
+\begin{equation}
+  \label{eq:sigmoid-model}
+\frac{ \hat{\pi}_0 - \pi_0 }{ 1 - \pi_0 }
+=
+\frac{1}{ 1 + a  n^b ( \Fst )^c }
+,
+\end{equation}
+which is equivalent to the log-logit model suggested by the data:
+\begin{align*}
+  \logit \left( \frac{ \hat{\pi}_0 - \pi_0 }{ 1 - \pi_0 } \right)
+  % &=
+  %   \logit \left( \frac{1}{ 1 + a  n^b ( \Fst )^c } \right)
+  % \\
+  % &=
+  %   \log \left(
+  %   \frac{ \frac{1}{ 1 + a  n^b ( \Fst )^c } }{ 1 - \frac{1}{ 1 + a  n^b ( \Fst )^c } }
+  %   \right)
+  % \\
+  % &=
+  %   \log \left(
+  %   \frac{ \frac{1}{ 1 + a  n^b ( \Fst )^c } }{ \frac{  a  n^b ( \Fst )^c }{ 1 + a  n^b ( \Fst )^c } }
+  %   \right)
+  % \\
+  % &=
+  %   - \log \left( a  n^b ( \Fst )^c \right)
+  % \\
+  &=
+    - \log( a )
+    - b \log ( n )
+    - c \log \left( \Fst \right)
+  .
+\end{align*}
+Using non-linear least squares, the unconstrained model fit has
+$a=0.345$,
+$b=0.986$,
+and
+$c=0.993$.
+Since $b \approx c \approx 1$, we repeated the fit constrained to $b=c=1$, giving $a=0.327$ and practically the same, near-perfect fit visually (\cref{fig:eval-ns-fsts-pi0-fit}C).
+Model selection using both the Akaike \citep{akaike_new_1974} and Bayesian Information Criterion \citep{schwarz_estimating_1978} (AIC and BIC, respectively) favor the unconstrained model by a slim margin (\cref{tab:eval-ns-fsts-pi0-fit}).
+The power law and linear model fits are considerably worse.
+Thus, $\pi_0$ estimation bias can be modeled as a sigmoidal function of the sample size $n$ and the amount of structure $\Fst$.
+
+\subsection{Analysis of real human genomes}
+
+% global pi0 = 0
+We analyze the genome-wide genotype data of the Human Genome Diversity Panel (HGDP, $n=842$ individuals), Human Origins ($n=2,636$), and the 1000 Genomes Project (TGP, $n=2,390$).
+The number of logistic factor (LFs) $d$ that best fit the data across the genome should have the most uniform p-values of the structural Hardy-Weinberg Equilibrium (sHWE) test \citep{hao_sHWE_2019}.
+Testing a range of LFs, the minimum $|\srmsdp|$ is achieved at $d = 18$ for HGDP, $36$ for HO, and $41$ for TGP (\cref{fig:srmsd}).
+With these LFs, LFA-Jackstraw estimates that practically no loci are unstructured, with proportions ($\hat{\pi}_0$) of
+$1.13 \times 10^{-3}$ for HGDP,
+$6.80 \times 10^{-6}$ for HO, and
+$2.42 \times 10^{-2}$ for TGP (\cref{fig:pvalue_jackstraw_lfa}).
+Note that HO (genotyped using arrays) is enriched for common variants, whereas HGDP and TGP (both whole-genome sequencing) have large proportions of rare variants, which gives HO greater power to detect structure.
+
+% manhattan plots
+Jackstraw calculates p-values using resampling, which limits their resolution by the number of samples ($B \times s$, see Methods), which ranges from $10^5$ to $10^6$ in these data.
+High-precision p-values are estimated using the non-central $\chi^2$ model validated previouly.
+Manhattan plots show evenly distributed structure across the genome, and most SNPs are genome-wide significant ($p < 5 \times 10^{-8}$):
+467,317 (61.80\%) for HGDP,
+187,287 (99.60\%) for HO, and
+997,438 (91.41\%) for TGP (\cref{fig:man-all}).
+HGDP is much smaller than the other two datasets, so it has less power to detect structure.
+
+\begin{figure}[bp!]
+  \centering
+  \includegraphics[width=\textwidth]{../analysis/pi0-n-fst.pdf}
+  \caption{
+    \textbf{Estimates of proportion of unstructured variants $\hat{\pi}_0$ on real human genotypes show expected dependence on sample size $n$ and $\Fst$ estimates assuming true $\pi_0 = 0$.}
+    Curve is constrained sigmoidal model ($b=c=1$) fit in \cref{tab:pi0-n-fst-model-fits-real}.
+    Natural logarithm is shown.
+    95\% confidence intervals are plotted (all very tight).
+    These trends for $\hat{\pi}_0$ overestimation bias were demonstrated on simulated data in \cref{fig:eval-ns-fsts-pi0-fit}.
+  }
+  \label{fig:pi0-fst-n-real}
+\end{figure}
+
+
+% subpop pi0
+%Given the high accuracy of $\pi_0$ estimates even at lower sample sizes and $\Fst$ values, as well as the bias model we developed using our simulations,
+Lastly, we estimate $\pi_0$ in continental subpopulations.
+In each subpopulation with $n \ge 100$, $d$ again minimizes the $|\srmsdp|$ of the sHWE p-values (\cref{fig:TGP_srmsd_subpops,fig:HO_srmsd_subpops,fig:HGDP_srmsd_subpops}).
+LFA-Jackstraw p-value histograms of every subpopulation are show in \cref{fig:HGDP_pval_subpops,fig:HO_pval_subpops,fig:TGP_pval_subpops}.
+% NOTE: pi0 estimates updated to match Table S1, also matches Fig 4's ranking
+Estimated $\pi_0$ range from $\hat{\pi}_0 = 0.0333$ for Oceania in HO to $\hat{\pi}_0 = 0.801$ for Caucasus in HO (\cref{fig:pi0_subpops,tab:fst-pi0-pretty}).
+We then fit our sigmoidal model from \cref{eq:sigmoid-model} for $\pi_0$ estimation bias in terms of $n$ and $\Fst$, here assuming that the true $\pi_0 = 0$.
+Unbiased subpopulation $\Fst$ values are estimated with popkin (\cref{fig:fst-real,tab:fst-pi0-pretty}).
+For this data, BIC favored the sigmoidal model constrained to $b=c=1$ (\cref{tab:pi0-n-fst-model-fits-real}).
+By necessity, we assumed that $a$ is shared across subpopulations.
+The resulting fit tracks with the $\pi_0$ estimates remarkably well, which supports our conclusion that the true $\pi_0 = 0$ holds approximately in most if not all of these subpopulations (\cref{fig:pi0-fst-n-real}).
+However, all deviations from the fit exceed the confidence intervals we estimated (using bootstrap on the p-values).
+Thus, we cannot discard the possibility that some true $\pi_0 > 0$, or some subpopulations have different $a$ values, or both.
+We also cannot further constrain the possible values of $\pi_0$ without making stronger assumptions about the values of $a$, beyond that $\pi_0 \le \hat{\pi}_0$ likely holds because estimates are upwardly biased.
+Nevertheless, $\pi_0 = 0$ for most of these subpopulation is consistent with the observed data, so low $n$ and $\Fst$ explain the large $\pi_0$ estimates observed in some subpopulations.
+
+\begin{table}[bp!]
+  \centering
+  \scriptsize
+  \caption{
+    \textbf{Model fitting of $\pi_0$ estimation error in real datasets.}
+  }
+  \label{tab:pi0-n-fst-model-fits-real}
+  \csvreader[
+  tabular = l|ccc|cc|cc|cc,
+  separator = tab,
+  table head =
+  % header row 1
+  \toprule
+  {Model\textsuperscript{$\ast$}} & \multicolumn{3}{c|}{Model fit} & \multicolumn{2}{c|}{$a$} & \multicolumn{2}{c|}{$b$} & \multicolumn{2}{c}{$c$}\\
+  % header row 2
+  & RSE & AIC & BIC & Coeff. & P-value & Coeff. & P-value & Coeff. & P-value \\\midrule,
+  late after last line = \\\bottomrule
+  ]{../analysis/pi0-n-fst-model-fits.txt}{}{\csvlinetotablerow}
+  \begin{flushleft}
+    \textsuperscript{$\ast$}All models fit as response $\hat{\pi}_0$, which equals the scaled error assuming $\pi_0=0$.
+    See \cref{tab:eval-ns-fsts-pi0-fit} for more details.
+  \end{flushleft}
+\end{table}
+
+
+\section{Discussion}
+
+% methodological novelty
+Testing for genetic population structure is important because such structure is a major confounder of many analyses, and specialized methods are required to model structured data adequately.
+Previous tests for population structure evaluated the genome as a whole \citep{patterson_population_2006}, rather than individual loci as we do here.
+Other tests at individual loci required known, discrete subpopulations \citep{raymond_exact_1995}.
+This includes single-locus $\Fst$ estimators, whose focus has been on detecting loci under selection rather than testing if $\Fst=0$, as required here \citep{bowcock_drift_1991, beaumont_evaluating_1996, vitalis_interpretation_2001, akey_interrogating_2002, porter_test_2003, beaumont_identifying_2004, foll_genome-scan_2008}. % not selection: hedrick_standardized_2005, jakobsson_relationship_2013, edge_upper_2014
+Population structure is not discrete for humans and other natural populations, but continuous structure methods such as PCA have generally been exploratory \citep{menozzi_synthetic_1978, patterson_population_2006, novembre_interpreting_2008}.
+This is because, as we showed here, direct regression testing for a dependence between genotypes a locus and PCs will have miscalibrated p-values, since PCs are estimated from the same data being tested for structure.
+We solve this important problem by combining two recent methods: Jackstraw and LFA.
+Jackstraw takes advantage of the high dimensionality of the data to calculate calibrated p-values involving estimated latent variables, such as PCs and LFs \citep{chung_statistical_2015}.
+LFA is a probabilistic alternative to PCA more appropriate for calculating genotype likelihoods \citep{hao_probabilistic_2016}, and is a general model that includes discrete subpopulations \citep{balding_method_1995} and admixture models \citep{pritchard_inference_2000} as special cases.
+LFA-Jackstraw and other novel variants proposed here permit testing when structure is estimated from the same data, successfully avoiding p-value inflation due to double fitting.
+
+% pi0 estimation
+We devote special attention to estimating the proportion of the genome that is unstructured, $\pi_0$.
+Instead of setting a stringent p-value threshold, which would overestimate $\pi_0$, we use the standard method for estimating $\pi_0$ in the false discovery rate literature, which uses all p-values; in fact, the distribution of the most insignificant p-values is most informative for $\pi_0$ estimation \citep{storeyDirectApproachFalse2002}.
+Nevertheless, under low power, $\pi_0$ estimation is inevitably upwardly biased.
+Using our simulations, we found a sigmoidal model that predicts the upward bias from the sample size $n$ and the amount of structure in structured loci as parametrized by $\Fst$.
+As illustrated in our real data analysis, more information or better models are needed to improve $\pi_0$ estimates when sample sizes and $\Fst$ are both low.
+
+% most SNPs are structured
+Our real data analysis shows that practically all human SNPs are structured, even in continental-level subpopulations to the extent that limited sample sizes allow us to test.
+This result makes sense, since the common mechanisms that shape global genetic structure (drift together with isolation, migration and admixture) act on the whole genome.
+The amount of structure at specific loci can increase or decrease under positive and negative or balancing selection, respectively \citep{holsinger_genetics_2009}, but neither of these cases push genotype distributions toward HWE specifically.
+Thus, a parsimonious explanation is that the population structure present in human populations manifests across all loci equally, and there are practically no loci truly in HWE.
+We focused on common variants because there is lower power to detect structure in rare variants; however, rare variants are also known to be highly structured \citep{zaidi_demographic_2020}.
+
+% subcontinental results
+We also estimated the proportion of unstructured loci $\pi_0$ in continental subpopulations.
+The groupings available are somewhat arbitrary, drawing artificial lines in what is truly a continuous structure, as is well known.
+Furthermore, the choice of groupings influences $\pi_0$, since merging groups will increase structure while splitting more finely can have the opposite effect, though at the expense of loss of power.
+Our modeling comparing $\pi_0$ estimates to $\Fst$ and the sample size $n$ overcomes these concerns, and supports the conclusion that even within continents there is substantial structure across most SNPs, while the larger $\pi_0$ estimates are directly biased by lower $n$ and $\Fst$ in these subsets.
+
+% PRS
+Our conclusion that most human SNPs are structured has implications for the analysis of polygenic scores (PGS) in structured populations.
+PGS can have structured errors (significantly correlated to top genetic PCs) due to uncorrected population stratification in the underlying association study \citep{sohail_polygenic_2019, berg_reduced_2019, smith_litmus_2025}.
+In these studies, although part of the problem is demonstrated by the correlation between PGS and population labels, geographical coordinates, or PCs, that by itself should not be taken as evidence that that the PGS is problematic, and indeed previous works have been careful to define the problem as concerning structure in the PGS errors rather than in PGS themselves.
+In two height studies, one PGS was found to be problematic only after thorough comparisons with a second PGS constructed from a more homogeneous population and exhibiting much less stratification, among other favorable properties, though ultimately the second PGS was not conclusively free of confounding \citep{sohail_polygenic_2019, berg_reduced_2019}.
+The PGSUS approach similarly proves problematic structure in the PGS errors only after comparison with a sib-GWAS PGS that is expected to have unstructured errors \citep{smith_litmus_2025}.
+Our work suggests that in a structured population, genetic traits and their well-trained PGS will also be structured (correlated to top PCs), absent strong balancing selection, since most loci are structured, including the causal loci that underlie these traits and PGS.
+Thus, a structured PGS is never by itself evidence of a confounded model.
+Furthermore, any error in PGS construction (inclusion of incorrect, or omission of true, causal loci) is expected to be structured, as opposed to only errors caused by confounding, although random errors (with random signs) will tend to cancel out if using sufficiently large numbers of SNPs unless there is confounding.
+Pervasive structure also makes PGS portability harder, since causal variants vary in frequency and thus in power to detect in different ancestries \citep{martin_human_2017, martin_clinical_2019, ding_polygenic_2023}.
+Part of the solution undoubtedly requires training PGS models jointly across more representative populations.
+Overall, this work demonstrated that structured populations have structure in practically all their loci, and as a consequence their genetic traits are also structured, a challenge for construction and evaluation of PGS and other genetic models.
+
+\section{Methods}
+
+\subsection{Statistical Methods}
+
+Assume there are $n$ individuals and $m$ loci.
+Let $\xij$ be the genotype of a diploid individual $j$ at a biallelic locus $i$.
+This genotype is encoded as 0, 1, or 2 by counting the number of reference alleles.
+
+\subsubsection{The structure null hypothesis: Hardy-Weinberg Equilibrium}
+
+The null model of no structure assumes that individuals draw their two alleles independently from the ancestral allele frequency $\pit$ at each locus $i$:
+\begin{equation}
+  \label{eq:geno-unstruc}
+  \xij \sim \text{Binomial} (2, \pit).
+\end{equation}
+The resulting genotype frequencies are in Hardy-Weinberg Equilibrium (HWE).
+HWE tests are either goodness of fit or exact tests of the data under this model.
+
+Despite the simplicity of the HWE model, there are many ways to calculate p-values, four of which we tested.
+HWE-ChiSq and HWE-LRT are classical and straightforward versions, which apply the $\chi^2$ test or the likelihood ratio test, respectively \citep{weir_genetic_1996}, implemented in the R package \texttt{HardyWeinberg} \citep{graffelman_exploring_2015}.
+HWE-ChiSq was used without the default continuity correction since that performed better in our tests.
+% HWE-Exact: confirmed to be the exact implementation in plink2!
+% https://github.com/chrchang/plink-ng/blob/705f965b98d590fc21b43981c6b50d97c2a1f592/2.0/include/plink2_stats.cc#L1777
+HWE-Exact is a conservative test that conditions the number of heterozygotes on the marginal counts, and calculates the sum over all possible samples of probabilities that are equal or smaller than the observation \citep{wigginton_note_2005}.
+The p-value distribution of HWE-Exact has a peak around $p=1$ \citep{rohlfs_distributions_2008}.
+% HWE-MidP: https://www.cog-genomics.org/plink/2.0/filter#hwe
+HWE-MidP is a variant of HWE-Exact that halves the counts matching the observed probability, which gives more calibrated p-values \citep{graffelman_mid_2013}.
+HWE-Exact and HWE-MidP are implemented in \texttt{plink2} \citep{chang_second-generation_2015}.
+
+\subsubsection{Structure alternative hypotheses}
+
+Under a general model of structure, every individual $j$ at locus $i$ draws their genotypes from an Individual-specific Allele Frequency (IAF) $\pi_{ij}$, and alleles are drawn independently from these frequencies \citep{ochoa_estimating_2021}:
+\begin{equation}
+  \label{eq:geno-from-iaf}
+  \xij \sim \text{Binomial} (2, \pi_{ij}).
+\end{equation}
+We consider several strategies for estimating IAFs from known or estimated low-dimensional latent variables, introduced shortly.
+This alternative hypothesis can be compared to the HWE null hypothesis using various statistical tests.
+LFA-Uncorrected uses a log-likelihood ratio test, modeling genotypes as Binomial and calculating a delta deviance which is asymptotically $\chi^2_{d-1}$ under the null, where $d$ is the number of parameters in the alternative model (including intercept), while HWE only has one parameter.
+PCA-Uncorrected and Fixed Labels perform a linear regression evaluated with an $F$-test.
+However, if predictors (PCs or LFs) are fit to the same data, then these p-values may be anticonservative because they do not account for the double fitting of the data.
+Jackstraw (described below) models this effect and yield calibrated p-values.
+
+Logistic Factor Analysis (LFA) models IAFs using a logistic regression
+$$
+\logit(\pi_{ij}) = \sum_{u=1}^d a_{iu} h_{uj},
+$$
+where $\logit (p) = \log ( p/(1-p) )$, $h_{uj}$ are logistic factors (LFs) that model the population structure ($h_{dj} = 1$ is the intercept), and $a_{iu}$ are their coefficients \citep{hao_probabilistic_2016}.
+%\cref{fig:lfa} illustrates the LFA model.
+Compared to PCA, the LFA parameters $a_{iu}$ and $h_{uj}$ are unrestricted and always give valid IAFs in (0,1).
+LFs are first estimated from genotypes using two rounds of singular value decomposition (SVD).
+Logistic regression is then used to fit $a_{iu}$ using maximum likelihood.
+See \citet{hao_probabilistic_2016} for complete details.
+In real data, the number of LFs $d$ is chosen so that the majority of the genome appears to be on ``structural HWE'' conditional on the IAFs \citep{hao_sHWE_2019}.
+LFA is implemented in the \texttt{lfa} R package, available on Bioconductor \citep{r-lfa}.
+
+PCA-Uncorrected and Fixed Labels are special cases of the following linear model for IAFs:
+\begin{equation}
+  \label{eq:iaf-linear}
+  \pi_{ij} = \sum_{u=1}^d \beta_{iu} s_{uj},
+\end{equation}
+where $s_{uj}$ model the population structure relating the individuals $j$, while $\beta_{iu}$ are coefficients.
+PCA uses PCs (calculated using SVD) for $s_{uj}$, except $s_{dj} = 1$ is the intercept.
+Fixed Labels instead has subpopulation membership indicators $s_{uj} \in \{ 0, 1 \}$, in which case $\beta_{iu}$ are subpopulation allele frequencies (no intercept is needed since every individual belongs to only one subpopulation, so $\sum_{u=1}^d s_{uj} = 1$).
+Coefficients $\beta_{iu}$ are unconstrained and fit using least squares.
+Estimated IAFs may fall outside of (0,1), but this causes no problems using the $F$-test pursued here.
+Admixture proportions could also be used as covariates, but this approach was too computationally intensive to be feasible.
+
+\subsubsection{Hypothesis testing under double fitting using Jackstraw}
+
+\begin{figure}[bp!]
+  \centering
+  \includegraphics[width=.5\textwidth]{suppfigure/jackstraw-structure.pdf}
+  \caption{
+    \textbf{Schematic diagram of the Jackstraw algorithm.}
+    Jackstraw estimates statistical significance of loci associated with $d$ latent variables (LFs or PCs) estimated from the same genotype data.
+    The empirical distribution of null test statistics is estimated by permuting alleles at a small number of loci $s$ at the time, and recomputing LFs and test statistics together with a majority of the real data, which reveal the true null distribution of test statistics under double fitting.
+  }
+  \label{fig:jackstraw-structure}
+\end{figure}
+
+Jackstraw calculates calibrated p-values for models with latent variables fit to the same data, accounting for double fitting \citep{chung_statistical_2015}.
+Let $\X$ be the genotype matrix and $\mathbf{\hat{H}}$ its estimated latent variables.
+Since $\mathbf{\hat{H}}$ were fit to the same data, test statistics are systematically larger than expected from theory that assumes $\mathbf{\hat{H}}$ is fixed, resulting in anti-conservative p-values.
+To estimate the null distribution of test statistics, we generate genotypes that are unstructured.
+However, if the whole matrix was unstructured, its latent variables would be completely random and unrealistic.
+Instead, Jackstraw combines unstructured data in small proportions with a majority of the real data, so the signal of the real population structure is preserved while allowing the unstructured data to influence the estimated latent variables, thus capturing the overfitting effect that occurs in the full dataset.
+
+The Jackstraw algorithm is as follows (\cref{fig:jackstraw-structure}).
+Select the number of loci $s$ to replace with unstructured loci per iteration (by default $s = m / 10$ is 10\% of loci), and the number of iterations $B$ (by default $B = 10 m / s$; $B = 100$ for default $s$; on real datasets we set $B=10$ to lower runtime).
+In each iteration, we construct a modified genotype matrix $\X^*$ with $s$ loci replaced with unstructured data.
+To generate such unstructured data, PCA-Jackstraw permutes genotypes between individuals.
+However, genotype permutations preserve non-HWE genotype proportions, which made LFA underperform.
+Instead, LFA-Jackstraw permutes alleles, resulting in true HWE distributions: genotypes are split into alleles ($\xij=0$ becomes $\{0,0\}$, $\xij=1$ becomes $\{0,1\}$, and $\xij=2$ becomes $\{1,1\}$), then permuted across individuals and paired back to genotypes.
+The resulting $\X^*$ has latent variables $\mathbf{\hat{H}^*}$ re-estimated and test statistics calculated on unstructured loci, which are pooled across iterations, forming the desired null distribution.
+
+P-values in Jackstraw are estimated empirically, by the proportion of times an observed test statistic was larger than the null test statistics calculated by Jackstraw.
+LFA-Jackstraw null test statistics are fit well by a non-central $\chi^2_{d-1}(\lambda)$, where $d$ is the number of LFs and $\lambda \ge 0$ is the non-centrality parameter, which we fit to the empirical distribution by maximum likelihood.
+P-values from both approaches agree when they are large, but otherwise the non-central $\chi^2$ p-values have higher precision, while empirical p-values are integer multiples of $1/(sB)$.
+LFA-Jackstraw and PCA-Jackstraw are available in the \texttt{jackstraw} R package \citep{r-jackstraw}, available on the Comprehensive R Archive Network (CRAN).
+
+\subsubsection{Estimation of proportion of unstructured loci}
+
+All approaches have $\pi_0$ estimated from their complete p-value distributions only (a mixture of null and alternative p-values), by estimating the height of the density near $p=1$.
+We used the default smooth cubic spline method from the \texttt{qvalue} R package \citep{r-qvalue}, available on Bioconductor \citep{storey_statistical_2003}.
+95\% confidence intervals were calculated using bootstrap, sampling with replacement p-values over loci, using 1000 bootstrap samples.
+Non-linear least squares modeling of $\pi_0$ estimation error was performed using the R function \texttt{nls}.
+
+%\subsubsection{McFadden pseudo $R^2$}
+%
+%Since $\mathbf{\widehat{H}}$ is obtained from the observed data, typical \emph{goodness-of-fit} measures, relating the genotypes to $\mathbf{\widehat{H}}$, will be artificially inflated.
+%The jackstraw-structure p-values can be used to adjust pseudo $R^2$, which is referred to as jackstraw weighted shrinkage [TODO CITE JAWS].
+%Consider a formulation of McFadden's pseudo $R^2$ for locus $i$:
+%\begin{align*}
+%  R^2_{i, \text{McFadden}}
+%  &=
+%    1 - \frac{ \ell_{i, \text{full}} }{ \ell_{i, \text{null}} }
+%  , \\
+%  \ell_i
+%  &=
+%    \sum_{j=1}^{n}
+%    \xij \log \left( \hat{\pi}_{ij} \right)
+%    +
+%    (2 - \xij) \log \left( 1 - \hat{\pi}_{ij} \right)
+%    .
+%\end{align*}
+%[TODO: isn't the above log likelihood missing constants?  (see the earlier Binomial likelihood)]
+%[TODO: this text is specific to LFA right now, how is it generalized?]
+%To reduce the overfitting effect that results from replacing the true latent varibles with their overfit estimates in estimating $\hat{\pi}_{ij}$, here we shrink the estimated coefficients $\hat{a}_{iu}$ of the latent variables toward zero.
+%For LF index $u$, we obtain $m$ association p-values and estimate a proportion of null tests $\hat{\pi}_0$.
+%Then we determine a threshold for the LF $u$,
+%$$
+%t(u)
+%=
+%\sup\limits_{t \geq 0} \left\{ \frac{1}{m} \sum\limits_{i=1}^{m} \text{I}(| \hat{a}_{iu} | \leq t) \leq \hat{\pi}_0 \right\}
+%,
+%$$
+%were $\text{I}(x)$ is the indicator function.
+%Any $\hat{a}_{iu}$ for $i = 1, \ldots, m$ smaller than $t(u)$ is set to 0:
+%$$
+%\tilde{a}_{iu}
+%=
+%\hat{a}_{iu} \text{I} \left( |\hat{a}_{iu}| > t(u) \right)
+%.
+%$$
+%%In effect, $\hat{a}_{iu}$ with low values are set to zero according to the statistical significance of association.
+%These coefficients are used to adjust the full model parameters $\tilde{\pi}_{ij}$ and used in the above equation to obtain the shrunken McFadden pseudo $R^2$.
+%For full details and related shrinkage methods, please refer to [TODO CITE JAWS].
+
+\subsection{Genotype simulations}
+
+We vary the proportion of unstructured variants $\pi_0 \in \{0.1, 0.2, ..., 1.0\}$, the number of individuals $n \in \{100, 200, ..., 1000\}$, and for the admixture model, the fixation index $\Fst \in \{ 0.01, 0.02, ..., 0.10 \}$.
+For each set of parameters, we generate random genotypes for $m=500,000$ loci, in 10 replicates, as follows.
+In all cases, ancestral allele frequencies $\pit$ for each locus $i \in \{1, ..., m \}$ are drawn independently from
+$$
+\pit \sim \text{Uniform}( 0.01, 0.5 ).
+$$
+The first $m_0 = \round( m \pi_0 )$ loci are drawn from the unstructured model, while the rest $m_1 = m - m_0$ are drawn from the admixture model.
+Genotypes are then drawn from their respective models (see below).
+Fixed loci are redrawn starting from $\pit$, preserving only whether they were unstructured or not.
+These models are implemented in the R package \texttt{bnpsd} \citep{ochoa_estimating_2021}, available on CRAN.
+
+For unstructured loci, genotypes are drawn from \cref{eq:geno-unstruc}.
+
+The admixture model has $d=3$ ancestries.
+Subpopulation inbreeding coefficients $\ft[S_u]$ and admixture proportions $q_{ju}$ are constructed jointly using a previous one-dimensional random walk model with parameters chosen to yield the desired $\Fst$ for the admixed individuals and a mean kinship $\bar{\theta} = 0.5 \Fst$ \citep{ochoa_estimating_2021}.
+The subpopulation allele frequencies $p_i^{S_u}$ are then drawn from $\pit$ and $\ft[S_u]$ independently per $S_u$ using
+\begin{equation*}
+  p_i^{S_u}
+  \sim
+  \text{Beta} \left(
+    \pit \left( \frac{1}{ \ft[S_u] } - 1 \right),
+    \left( 1 - \pit \right) \left( \frac{1}{ \ft[S_u] } - 1 \right)
+  \right)
+  ,
+\end{equation*}
+which is the Balding-Nichols distribution \citep{balding_method_1995} with mean $\pit$ and variance $\pit \left( 1 - \pit \right) \ft[S_u]$.
+IAFs are then calculated using $s_{uj} = q_{ju}$ and $\beta_{iu} = p_i^{S_u}$ in \cref{eq:iaf-linear}, and genotypes are drawn from IAFs using \cref{eq:geno-from-iaf}.
+
+
+\subsection{Evaluation of performance}
+
+Since identifying structured loci is a classification task, we use $\aucpr$ and $\srmsdp$ to evaluate the accuracy and calibration of competing methods, respectively.
+These measures were previously used to evaluate genetic association methods, which is a similar locus classification task \citep{yao_limitations_2023}, and are implemented in the \texttt{simtrait} R package \citep{r-simtrait} available on CRAN.
+Briefly, $\srmsdp$ (Signed Root Mean Square Deviation) measures the distance between observed null p-values and their expected uniform quantiles:
+$$
+\srmsdp
+=
+\text{sgn}(u_\text{median} - p_\text{median} ) \sqrt{ \frac{1}{m_0} \sum_{i = 1}^{m_0} \left( u_i - p_{(i)} \right)^2 },
+$$
+where
+$m_0 = m - m_1$ is the number of unstructured loci,
+$i$ indexes unstructured loci only,
+$p_{(i)}$ is the $i$th ordered null p-value,
+$u_i = ( i - 0.5 ) / m_0$ is its expectation,
+$p_\text{median}$ is the median observed null p-value,
+$u_\text{median} = \frac{1}{2}$ is its expectation,
+and $\text{sgn}$ is the sign function (1 if $u_\text{median} \ge p_\text{median}$, -1 otherwise).
+$\srmsdp = 0$ corresponds to calibrated p-values, $\srmsdp > 0$ indicate anti-conservative p-values, and $\srmsdp < 0$ are conservative p-values.
+
+$\aucpr$ (Area Under the Precision and Recall Curve) is a binary classification measure that reflects calibrated power \citep{yao_limitations_2023}, which is calculated from the total numbers of true positives (TP), false positives (FP) and false negatives (FN) at some p-value threshold $t$,
+\begin{align*}
+  \text{Precision}(t)
+  &=
+    \frac{ \text{TP}(t) }{ \text{TP}(t) + \text{FP}(t) }
+    , \\
+  \text{Recall}(t)
+  &=
+    \frac{ \text{TP}(t) }{ \text{TP}(t) + \text{FN}(t) }
+    ,
+\end{align*}
+followed by calculating the area under the curve traced as $t$ varies recall from zero to one.
+Higher $\aucpr$ is better, with best performance at $\aucpr = 1$ for a perfect classifier, while worst performance at $\aucpr = \frac{m_1}{m}$ (overall proportion of structured loci) is for random classifiers.
+
+\subsection{Human datasets}
+
+The three real human datasets processing is similar to recent work \citep{yao_limitations_2023}, with the exception that closely related individuals were additionally removed prior to applying missingness filters.
+The complete processing is described here for completeness.
+All processing was performed with \texttt{plink2} \citep{chang_second-generation_2015}.
+Human Origins, including non-public data, was obtained from David Reich after agreeing to usage restrictions.
+The Pacific data \citep{skoglund_genomic_2016} was merged to the rest \citep{lazaridis_ancient_2014,lazaridis_genomic_2016} using the intersection of loci, and we removed individuals that were ancient or from singleton or non-native subpopulations.
+Our analysis of both the whole-genome sequencing (WGS) version of HGDP \citep{bergstrom_insights_2020} and the high-coverage NYGC version of 1000 Genomes \citep{fairley_international_2020} is restricted to biallelic SNP loci with filter ``PASS''.
+Only autosomal variants were considered.
+We LD-prune each dataset, iteratively removing loci with greater than 0.3 squared correlation with another locus within 1 Mb, stopping until no such loci remain.
+Since the methods we evaluate have low power to detect structure in rare variants, whose p-values are also typically miscalibrated, we remove loci with $\text{MAF} < 0.01$.
+Since these methods do not model family relatedness, we prune with kinship threshold 0.02209709 ($= 2^{-11/2}$) to remove up to 4th degree relatives using KING-robust \citep{manichaikul_robust_2010}, then $\text{MAF} < 0.01$ and 10\% missingness filters are reapplied.
+Subpopulation analyses have the same MAF and missingness filters reapplied after subsetting individuals.
+The final dimensions of our datasets are shown in \cref{tab:fst-pi0-pretty}.
+$\Fst$ is estimated using the \texttt{popkin} R package available on CRAN \citep{ochoa_estimating_2021}.
+
+\subsection{Data and code availability}
+The data and code generated during this study are available on GitHub at \url{https://github.com/OchoaLab/snp-struct-tests-project}.
+The public subset of Human Origins is available on the Reich Lab website at \url{https://reich.hms.harvard.edu/datasets}; non-public samples have to be requested from David Reich.
+The WGS version of HGDP was downloaded from the Wellcome Sanger Institute FTP site at \url{ftp://ngs.sanger.ac.uk/production/hgdp/hgdp_wgs.20190516/}.
+The high-coverage version of the 1000 Genomes Project was downloaded from \url{ftp://ftp.1000genomes.ebi.ac.uk/vol1/ftp/data_collections/1000G_2504_high_coverage/working/20190425_NYGC_GATK/}.
+
+\section*{Funding}
+
+This work was supported in part by United States National Institutes of Health (HG006448 to JDS).
+The funders had no role in study design, data collection and analysis, decision to publish, or preparation of the manuscript.
+The 1000 Genomes data were generated at the New York Genome Center with funds provided by NHGRI Grant 3UM1HG008901-03S1.
+
+\section*{Competing interests}
+The authors declare no competing interests.
+
+%\section*{Acknowledgments}
+
+\printbibliography
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% 
+%%% SUPPLEMENTARY INFORMATION %%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\clearpage
+
+\beginsupplement
+
+\section*{Supplemental table}
+
+\begin{table}[hp!]
+  \centering
+  \scriptsize
+  \caption{
+    \textbf{Subpopulation dimensions and structure estimates.}
+  }
+  \label{tab:fst-pi0-pretty}
+  \csvreader[
+  tabular = llrrlllll,
+  separator = tab,
+  table head =
+  % header row 1
+  \toprule
+  %{Model\textsuperscript{a}} & \multicolumn{3}{c|}{Model fit} & \multicolumn{2}{c|}{$a$} & \multicolumn{2}{c|}{$b$} & \multicolumn{2}{c}{$c$}\\
+  % header row 2
+  Dataset & Subpopulation & Ind.~($n$) & Loci ($m$) & $\Fst$ & $\pi_0$ estimate & $\pi_0$ lower CI & $\pi_0$ upper CI \\\midrule,
+  late after last line = \\\bottomrule
+  ]{../analysis/fst-pi0-pretty.txt}{}{\csvlinetotablerow}
+  % \begin{flushleft}
+  %   \textsuperscript{a}All models fit as response $\hat{\pi}_0$, which equals the scaled error assuming $\pi_0=0$.
+  % \end{flushleft}
+\end{table}
+
+\clearpage
+
+\section*{Supplemental figures}
+
+\begin{figure}[hp!]
+  \centering
+  \includegraphics[width=\textwidth]{../simulations/admix-n1000-m500000-k3-f0.3-s0.5-g1/eval.pdf}
+  \caption{
+    \textbf{Performance of methods in admixture simulation with $\Fst = 0.3$.}
+    These simulations have a fixed number of individuals of $n=1,000$, but the proportion of unstructured loci $\pi_0$ is varied between 0.1 and 1.0.
+    Otherwise follows the first column of \cref{fig:eval-main}, see that for details.
+  }
+  \label{fig:eval-fst-0.3}
+\end{figure}
+
+\begin{figure}[hp!]
+  \centering
+  \includegraphics[width=\textwidth]{../simulations/admix-n1000-m500000-k3-f0.01-s0.5-g1/eval.pdf}
+  \caption{
+    \textbf{Performance of methods in admixture simulation with $\Fst = 0.01$.}
+    These simulations have a fixed number of individuals of $n=1,000$, but the proportion of unstructured loci $\pi_0$ is varied between 0.1 and 1.0.
+    Otherwise follows the first column of \cref{fig:eval-main}, see that for details.
+    Only here there is considerably worse $\pi_0$ estimation performance for all methods (panel \textbf{C}).
+  }
+  \label{fig:eval-fst-0.01}
+\end{figure}
+
+\begin{figure}[hp!]
+  \centering
+  \includegraphics[width=\textwidth]{../simulations/eval-big-hwe.pdf}
+  \caption{
+    \textbf{Performance of HWE methods in admixture simulation.}
+    Same simulations as \cref{fig:eval-main}, see that for details.
+    HWE methods described in the methods are sufficiently calibrated (HWE-ChiSq was best, smallest $|\srmsdp|$) except for HWE-Exact, which was severely deflated (its $\srmsdp$ values are strongly negative).
+    All HWE methods classify loci with similar performance ($\aucpr$), and they all overestimate $\pi_0$ severely, especially when the true $\pi_0$ is small.
+  }
+  \label{fig:eval-hwe}
+\end{figure}
+
+\begin{figure}[hp!]
+  \centering
+  \includegraphics[width=\textwidth]{../simulations/eval-big-pca.pdf}
+  \caption{
+    \textbf{Performance of PCA methods in admixture simulation.}
+    Same simulations as \cref{fig:eval-main}, see that for details.
+    PCA-Jackstraw is as calibrated ($\srmsdp$) as LFA-Jackstraw, while PCA-Uncorrected is only slightly less inflated than LFA-Uncorrected.
+    Both PCA methods have slightly lower $\aucpr$ than the LFA counterparts.
+    (Recall that Uncorrected and Jackstraw versions of each of PCA and LFA overlap in $\aucpr$.)
+    Lastly, PCA-Jackstraw overestimates $\pi_0$ slightly more than LFA-Jackstraw, and both uncorrected versions underestimate $\pi_0$ when the true $\pi_0$ is large, but all overestimate $\pi_0$ for small $\Fst$ and small $n$.
+  }
+  \label{fig:eval-pca}
+\end{figure}
+
+\begin{figure}[hp!]
+  \centering
+  \includegraphics[width=\textwidth]{../simulations/nc-chisq.pdf}
+  \caption{
+    \textbf{LFA-Jackstraw null statistics are well fit by non-central $\chi^2$ distributions.}
+    \textbf{A.}
+    Demonstration of model fits using the 5 million null statistics calculated by LFA-Jackstraw using the first simulated replicate with $n=1,000$, $\Fst = 0.1$, and $\pi_0 = 0.1$.
+    The central $\chi^2$ model fit with $d-1 = 9$ degrees of freedom is poor, especially at the tail, which is why its p-values are inflated.
+    The non-central $\chi^2$ with non-centrality parameter $\lambda = 0.57896$ (fit using maximum likelihood) results in a superior fit throughout the density.
+    \textbf{B.}
+    Statistics for empirical and non-central $\chi^2$ p-values are practically the same across all of the simulations shown in \cref{fig:eval-main} (colors here correspond to columns of that other figure).
+    $\aucpr$ and $\pi_0$ estimates are practically identical.
+    $\srmsdp$ values appear to differ more relative to their range, but all are calibrated ($|\srmsdp| < 0.01$).
+  }
+  \label{fig:nc-chisq}
+\end{figure}
+
+\begin{figure}[hp!]
+  \centering
+  \includegraphics[width=\textwidth]{../simulations/eval-ns-fsts.pdf}
+  \caption{
+    \textbf{Evaluation results for LFA-Jackstraw in admixture simulation.}
+    Here the simulations have a fixed proportion of unstructured loci of $\pi_0 = 0.1$, and varying $\Fst$ (x-axis) and $n$ (y-axis).
+    $\srmsdp$ (\textbf{A}), $\aucpr$ (\textbf{B}), and $\hat{\pi}_0$ (\textbf{C}) are averages over 10 replicates, shown as color.
+  }
+  \label{fig:eval-ns-fsts}
+\end{figure}
+
+%\begin{figure}[hp!]
+%  \centering
+%  \includegraphics[width=.8\textwidth]{suppfigure/LFA.pdf}
+%  \caption{
+%    \textbf{Schematic diagram of logistic factor analysis (LFA).}
+%    Logistic factors ($\mathbf{H}$) capture the low-dimensional structure shared across genotypes \citep{hao_probabilistic_2016}.
+%    Essentially an adaptation of principal component analysis (PCA) for Binomial data, LFA explicitly models the discrete probability distribution of genotypes.
+%  }
+%  \label{fig:lfa}
+%\end{figure}
+
+%%%
+\begin{figure}[hp!]
+    \centering
+    \includegraphics[width=0.32\textwidth]{../analysis/HGDP/figures/sHWE_srmsd_k12-36_HGDP.png}
+    \includegraphics[width=0.32\textwidth]{../analysis/HO/figures/sHWE_srmsd_k15-45_HO.png}
+    \includegraphics[width=0.32\textwidth]{../analysis/TGP/figures/sHWE_srmsd_k2-50_TGP.png}
+    \caption{\textbf{Uniformity of sHWE p-values evaluated by $\srmsdp$ in global datasets.} With varying numbers of logistic factors (LFs), sHWE is tested for uniformity. The number of LFs with the minimum $|\srmsdp|$ (red) is used on the LFA-Jackstraw analysis.}
+    \label{fig:srmsd}
+\end{figure}
+%%%
+
+\begin{figure}[hp!]
+  \centering
+  \includegraphics[width=1\textwidth]{../analysis/pval_3data.png}
+  \caption{
+    \textbf{Histograms of LFA-Jackstraw p-values for population structure for HGDP, HO, and TGP data.} Most genetic loci are estimated to be structured. The estimated proportion of unstructured SNPs ($\hat{\pi}_0$) for HGDP, HO, and TGP are $1.13 \times 10^{-3}$, $6.80 \times 10^{-6}$, and $2.42 \times 10^{-2}$, respectively.
+  }
+  \label{fig:pvalue_jackstraw_lfa}
+\end{figure}
+% pi0_3data.csv
+
+\begin{figure}[hp!]
+  \centering
+
+  \begin{subfigure}{\textwidth}
+    \centering
+    \includegraphics[width=0.7\textwidth]{../analysis/HGDP/figures/HGDP_pvalue_manhattan.jpg}
+    \caption*{(a) HDGP}
+  \end{subfigure}
+
+  \begin{subfigure}{\textwidth}
+    \centering
+    \includegraphics[width=0.7\textwidth]{../analysis/HO/figures/HO_pvalue_manhattan.jpg}
+    \caption*{(b) HO}
+  \end{subfigure}
+
+  \begin{subfigure}{\textwidth}
+    \centering
+    \includegraphics[width=0.7\textwidth]{../analysis/TGP/figures/TGP_pvalue_manhattan.jpg}
+    \caption*{(c) TGP}
+  \end{subfigure}
+
+  \caption{
+    \textbf{Manhattan plots of p-values for structure.}
+    Non-central $\chi^2$ is used to compute these high-precision p-values.
+    Note that the minimum representable positive value is $2.2 \times 10^{-308}$.
+  }
+  \label{fig:man-all}
+\end{figure}
+
+% SRMSD on subpopulations
+\begin{figure}[hp!]
+  \centering
+  \includegraphics[width=1\textwidth]{../analysis/HGDP/figures/subpopulation_maf01_sHWE/HGDP_srmsd_subpops.pdf}
+  \caption{
+    \textbf{Uniformity of sHWE p-values evaluated by $\srmsdp$ in HGDP subpopulations}.
+    See \cref{fig:srmsd}.
+  }
+  \label{fig:HGDP_srmsd_subpops}
+\end{figure}
+
+\begin{figure}[hp!]
+  \centering
+  \includegraphics[width=1\textwidth]{../analysis/HO/figures/subpopulation_maf01_sHWE/HO_srmsd_subpops.pdf}
+  \caption{
+    \textbf{Uniformity of sHWE p-values evaluated by $\srmsdp$ in HO subpopulations}.
+    See \cref{fig:srmsd}.
+  }
+  \label{fig:HO_srmsd_subpops}
+\end{figure}
+
+\begin{figure}[hp!]
+  \centering
+  \includegraphics[width=1\textwidth]{../analysis/TGP/figures/subpopulation_maf01_sHWE/TGP_srmsd_subpops.pdf}
+  \caption{
+    \textbf{Uniformity of sHWE p-values evaluated by $\srmsdp$ in TGP subpopulations}.
+    See \cref{fig:srmsd}.
+  }
+  \label{fig:TGP_srmsd_subpops}
+\end{figure}
+
+
+% subpop p-value histograms 
+\begin{figure}[hp!]
+  \centering
+  \includegraphics[width=1\textwidth]{../analysis/HGDP/figures/subpopulation_autok/HGDP_pval_subpops.pdf}
+  \caption{
+    \textbf{Histograms of LFA-Jackstraw p-values for continental subpopulations in HGDP data.}
+  }
+  \label{fig:HGDP_pval_subpops}
+\end{figure}
+
+\begin{figure}[hp!]
+  \centering
+  \includegraphics[width=1\textwidth]{../analysis/HO/figures/subpopulation_autok/HO_pval_subpops.pdf}
+  \caption{
+    \textbf{Histograms of LFA-Jackstraw p-values for continental subpopulations in HO data.}
+  }
+  \label{fig:HO_pval_subpops}
+\end{figure}
+
+\begin{figure}[hp!]
+  \centering
+  \includegraphics[width=1\textwidth]{../analysis/TGP/figures/subpopulation_autok/TGP_pval_subpops.pdf}
+  \caption{
+    \textbf{Histograms of LFA-Jackstraw p-values for continental subpopulations in TGP data.}
+  }
+  \label{fig:TGP_pval_subpops}
+\end{figure}
+
+\begin{figure}[hp!]
+  \centering
+  \includegraphics[width=\textwidth]{../analysis/pi0_subpops.pdf}
+  \caption{
+    \textbf{Distribution of $\pi_0$ estimates in subpopulations of HO, TGP, and HGDP dataset.}
+    $\pi_0$ is estimated from the structure p-values from applying LFA-Jackstraw on each subpopulation.
+  }
+  \label{fig:pi0_subpops}
+\end{figure}
+
+\begin{figure}[hp!]
+  \centering
+  \includegraphics[width=0.5\textwidth]{../analysis/fst.pdf}
+  \caption{
+    \textbf{Distribution of $\Fst$ estimates across datasets and their subpopulations.}
+    Estimates using \texttt{popkin}, the only unbiased $\Fst$ estimator for structured populations.
+  }
+  \label{fig:fst-real}
+\end{figure}
+
+\end{document}
+

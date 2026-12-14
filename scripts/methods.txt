@@ -1,0 +1,10 @@
+code	nice
+hwe-plink	HWE-Exact
+hwe-plink-midp	HWE-MidP
+hwe-r-lrt	HWE-LRT
+hwe-r-chisq	HWE-ChiSq
+fixed-labels-10-m0.1	Fixed Labels
+pca-10	PCA-Uncorrected
+lfa-10	LFA-Uncorrected
+jackstraw-pca-10	PCA-Jackstraw
+jackstraw-lfa-permute-alleles-10	LFA-Jackstraw

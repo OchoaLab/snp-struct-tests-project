@@ -1,0 +1,81 @@
+############################################################
+# Apply Jackstraw-LFA on TGP subpop using k chosen by sHWE
+############################################################
+rm(list=ls())
+setwd("~/popdiff/analysis/TGP")
+library(lfa)
+library(jackstraw)
+library(genio)
+library(readr)
+library(tibble)
+library(BEDMatrix)
+library(ggplot2)
+options(scipen = 10)
+source("../functions/snpQC.R")
+source("../functions/jackstrawQC.R")
+source("../functions/pi0est_mod.R")
+dir.create(file.path("outputs"))
+dir.create(file.path("figures"))
+
+# read the TGP data
+filepath <- paste0("data/data")
+datBM <- BEDMatrix(filepath) # assumes filepath.bed, .bim and .fam exist
+
+datfam <- genio::read_fam(filepath)
+datbim <- genio::read_bim(filepath)
+datgenio <- genio::read_plink(filepath)
+
+dat_maf <- apply(datBM, 2, maf_snp)
+
+# Check meta info for samples with pops-annot.txt
+print("# Population annotations")
+metafam <- genio::read_fam(paste0(filepath, ".fam"))
+pops_annot <- read_tsv("data/pops-annot.txt", col_names = TRUE, comment = "#")
+
+# metafam$fam ~ pops_annot$pop
+if(!all(metafam$fam %in% pops_annot$pop)) {warning("Not all metafam$fam is in subpops.")}
+if(sum(metafam$fam %in% pops_annot$pop) != nrow(metafam)) {warning("Not all samples have population codes.")}
+metafam$names <- paste(metafam$fam, "_", metafam$id,sep="")
+if(!all(metafam$names == rownames(datBM))) {warning("Sample names dont match.")}
+metafam_pops <- as_tibble(cbind(metafam, pops_annot[match(metafam$fam, pops_annot$pop),]))
+
+metafam_pops %>% print(width=Inf)
+
+#########
+# subpopulations
+#########
+snpnames <- sapply(colnames(datBM), function(x) substr(x, start=1, stop=regexpr('_',x)-1), USE.NAMES=FALSE)
+colnames(datBM) <- snpnames
+samplenames <- sapply(rownames(datBM), function(x) substr(x, start=regexpr('_',x)+1,stop=nchar(x)), USE.NAMES=FALSE)
+rownames(datBM) <- samplenames
+all(colnames(datBM) == datgenio$bim$id)
+
+set.seed(1)
+pops <- unique(metafam_pops$superpop)
+suboutdir <- file.path("outputs","subpopulation_autok")
+dir.create(suboutdir)
+
+#########
+for(i in pops) {
+  npop = sum(metafam_pops$superpop == i)
+  print(paste("analyzing", i, "with n =", npop))
+  
+  if(npop < 100) {
+    message("## n < 100: not analyzing a very small pop ##")
+  } else {
+    # sHWE results
+    load(file=file.path("outputs","subpopulation_maf01_sHWE",paste0("sHWE_",i,".Rdata")))
+    k = srmsd[which.min(abs(srmsd$srmsd)),"k"]
+    
+    print(paste0(i,": k=",k))
+
+    # .bed, .bim and .fam exist for each subpopulation
+    subpop_filepath <- file.path("data","subpopulation_maf01_sHWE",i)
+    datsubBM <- BEDMatrix(subpop_filepath)
+
+    outsub <- jackstraw_lfa(datsubBM, r=k, FUN = function(x) lfa( x, k ), s=floor(ncol(datsubBM)*.1), B=10, permute_alleles=TRUE)
+    outsub <- jackstraw_qc(outsub)
+    outsub_ncp <- pvals_nc_chisq(outsub, df = k-1)$p.value
+    save(outsub, outsub_ncp, file=file.path(suboutdir,paste0("TGP_",i,".Rdata")))
+  }
+}
