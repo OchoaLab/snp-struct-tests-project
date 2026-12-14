@@ -9,6 +9,7 @@
 \usepackage[capitalize]{cleveref}
 \usepackage{caption}
 \usepackage{subcaption}
+\usepackage[mathlines]{lineno}
 
 % import shared Fst symbols
 \usepackage[noT]{kinshipsymbols}
@@ -58,6 +59,8 @@ $^4$ Department of Biostatistics and Bioinformatics, Duke University, Durham, NC
 $^5$ Duke Center for Statistical Genetics and Genomics, Duke University, Durham, NC 27705, USA \\
 $^*$ Corresponding author: \texttt{alejandro.ochoa@duke.edu}
 %$*$ Corresponding authors: \texttt{alejandro.ochoa@duke.edu} and \texttt{jstorey@princeton.edu}
+
+\linenumbers
 
 % what is the target journal / limit?
 % AJHG: 250 words
@@ -463,9 +466,9 @@ However, if predictors (PCs or LFs) are fit to the same data, then these p-value
 Jackstraw (described below) models this effect and yield calibrated p-values.
 
 Logistic Factor Analysis (LFA) models IAFs using a logistic regression
-$$
+\begin{equation*}
 \logit(\pi_{ij}) = \sum_{u=1}^d a_{iu} h_{uj},
-$$
+\end{equation*}
 where $\logit (p) = \log ( p/(1-p) )$, $h_{uj}$ are logistic factors (LFs) that model the population structure ($h_{dj} = 1$ is the intercept), and $a_{iu}$ are their coefficients \citep{hao_probabilistic_2016}.
 %\cref{fig:lfa} illustrates the LFA model.
 Compared to PCA, the LFA parameters $a_{iu}$ and $h_{uj}$ are unrestricted and always give valid IAFs in (0,1).
@@ -573,9 +576,9 @@ Non-linear least squares modeling of $\pi_0$ estimation error was performed usin
 We vary the proportion of unstructured variants $\pi_0 \in \{0.1, 0.2, ..., 1.0\}$, the number of individuals $n \in \{100, 200, ..., 1000\}$, and for the admixture model, the fixation index $\Fst \in \{ 0.01, 0.02, ..., 0.10 \}$.
 For each set of parameters, we generate random genotypes for $m=500,000$ loci, in 10 replicates, as follows.
 In all cases, ancestral allele frequencies $\pit$ for each locus $i \in \{1, ..., m \}$ are drawn independently from
-$$
+\begin{equation*}
 \pit \sim \text{Uniform}( 0.01, 0.5 ).
-$$
+\end{equation*}
 The first $m_0 = \round( m \pi_0 )$ loci are drawn from the unstructured model, while the rest $m_1 = m - m_0$ are drawn from the admixture model.
 Genotypes are then drawn from their respective models (see below).
 Fixed loci are redrawn starting from $\pit$, preserving only whether they were unstructured or not.
@@ -604,11 +607,11 @@ IAFs are then calculated using $s_{uj} = q_{ju}$ and $\beta_{iu} = p_i^{S_u}$ in
 Since identifying structured loci is a classification task, we use $\aucpr$ and $\srmsdp$ to evaluate the accuracy and calibration of competing methods, respectively.
 These measures were previously used to evaluate genetic association methods, which is a similar locus classification task \citep{yao_limitations_2023}, and are implemented in the \texttt{simtrait} R package \citep{r-simtrait} available on CRAN.
 Briefly, $\srmsdp$ (Signed Root Mean Square Deviation) measures the distance between observed null p-values and their expected uniform quantiles:
-$$
+\begin{equation*}
 \srmsdp
 =
 \text{sgn}(u_\text{median} - p_\text{median} ) \sqrt{ \frac{1}{m_0} \sum_{i = 1}^{m_0} \left( u_i - p_{(i)} \right)^2 },
-$$
+\end{equation*}
 where
 $m_0 = m - m_1$ is the number of unstructured loci,
 $i$ indexes unstructured loci only,
