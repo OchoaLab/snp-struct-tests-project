@@ -1,16 +1,14 @@
-# Statistical tests of structure at individual genetic loci
+# Statistical tests of arbitrary genetic structure at individual loci
 
-### Analysis
+## Simulation
 
-a. /analysis/: applying the jackstraw-LFA on HO, HGDP, and TGP
+1. `/scripts`: Primarily code used to generate simulations and use them to evaluate competing methods.  Also includes some code for real data analysis.
+2. `/simulations`: Figures and tables from simulation evaluations.
 
-"data" subdirectories are needed in each of HO, HGDP, and TGP directories
+## Analysis
 
+1. `/analysis/`: Real data analysis.  This includes a mix of code, tables and figures organized hierarchically per dataset (HO, HGDP, and TGP).
 
-### Manuscripts
+## Manuscripts
 
-a. /manuscripts/popdiff.pdf: the latest version of the paper. 
-
-### Simulation
-
-a. /simulations/
+1. `/manuscripts/popdiff.pdf`: The latest version of the paper. 
